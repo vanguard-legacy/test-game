@@ -7,6 +7,7 @@ const GameBalance := preload("res://scripts/game_balance.gd")
 const RoadInfo := preload("res://scripts/road_info.gd")
 const TerrainQuery := preload("res://scripts/terrain_query.gd")
 const TowerTerrainBonus := preload("res://scripts/tower_terrain_bonus.gd")
+const Valley := preload("res://scripts/valley.gd")
 const Materials := preload("res://scripts/materials.gd")
 
 # Procedural game map. This node owns terrain height, road shape, pathing,
@@ -15,7 +16,7 @@ const Materials := preload("res://scripts/materials.gd")
 
 const MAP_HALF_SIZE: float = 28.0
 const PLAYABLE_HALF_SIZE: float = 11.0
-const TERRAIN_CELLS: int = 128
+const TERRAIN_CELLS: int = 216
 const PATH_CELLS: int = 58
 const ROAD_POINT_COUNT: int = 12
 const TOWER_ORIGIN_OFFSET: float = 0.62
@@ -46,7 +47,9 @@ var detail_noise := FastNoiseLite.new()
 var generation_seed: int = 0
 
 var terrain_material := Materials.terrain()
-var road_material := Materials.road()
+var valley: Valley
+var route_length: float
+var choke_points := PackedByteArray()
 var fog_bank_material := Materials.fog_bank()
 
 
@@ -71,6 +74,10 @@ func generate_map(seed: int, progress_callback: Callable = Callable()) -> void:
 	await get_tree().process_frame
 	_build_navigation_graph()
 	path_points = find_path(get_start_position(), get_exit_position())
+	choke_points.clear()
+	for point in path_points:
+		var info := _get_road_info(Vector2(point.x, point.z))
+		choke_points.append(int(_road_half_width(info.progress) < 0.78))
 	_report_generation_progress(progress_callback, 1.0, "Map ready.")
 
 
@@ -136,7 +143,7 @@ func find_path(from_position: Vector3, to_position: Vector3) -> Array[Vector3]:
 
 
 func get_enemy_path() -> Array[Vector3]:
-	return find_path(get_start_position(), get_exit_position())
+	return path_points
 
 
 func find_build_position(camera: Camera3D, mouse_position: Vector2, occupied_positions: Array[Vector3]) -> BuildPlacementResult:
@@ -195,16 +202,34 @@ func _build_world() -> void:
 	var light := DirectionalLight3D.new()
 	light.name = "Sun"
 	light.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
-	light.light_energy = 1.85
+	light.light_color = Color("ffe0ae")
+	light.light_energy = 1.19
+	light.directional_shadow_max_distance = 65
+	light.shadow_blur = 1.8
 	light.shadow_enabled = true
 	add_child(light)
 
 	_add_terrain_mesh()
-	_add_road_mesh()
+
 	_add_atmosphere()
 	_add_fog_banks()
-	_add_marker("StartMarker", get_start_position(), Color(0.25, 0.58, 0.28))
-	_add_marker("ExitGate", get_exit_position(), Color(0.16, 0.12, 0.10))
+	valley = Valley.new()
+	add_child(valley)
+	valley.populate(self)
+
+
+func set_season(index: int) -> void:
+	if terrain_material is ShaderMaterial:
+		terrain_material.set_shader_parameter("season", index)
+	valley.set_season(index)
+	$Sun.light_color = [Color("ffe4b4"), Color("ffda97"), Color("ffc28f"), Color("e1edff")][index]
+	$Atmosphere.environment.fog_density = 0.013 if index == 2 else 0.004
+
+
+func show_radius(center: Vector3 = Vector3.ZERO, radius: float = 0.0, color: Color = Color("ffda72")) -> void:
+	if terrain_material is ShaderMaterial:
+		terrain_material.set_shader_parameter("reach", Vector3(center.x, center.z, radius))
+		terrain_material.set_shader_parameter("ink", color)
 
 
 func _configure_generation() -> void:
@@ -226,6 +251,14 @@ func _configure_generation() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = generation_seed
 	_generate_road_points(rng)
+	# Round the lane corners before measuring terrain and building the navigation grid.
+	var rounded: Array[Vector2] = [start_point]
+	for index in range(road_points.size() - 1):
+		rounded.append(road_points[index].lerp(road_points[index + 1], 0.24))
+		rounded.append(road_points[index].lerp(road_points[index + 1], 0.76))
+	rounded.append(exit_point)
+	road_points = rounded
+	route_length = _road_length()
 	_generate_terrain_features(rng)
 
 
@@ -266,49 +299,24 @@ func _add_terrain_mesh() -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_material(terrain_material)
 
-	var step := (MAP_HALF_SIZE * 2.0) / float(TERRAIN_CELLS)
-	for x_index in range(TERRAIN_CELLS):
-		for z_index in range(TERRAIN_CELLS):
-			var x0 := -MAP_HALF_SIZE + float(x_index) * step
-			var z0 := -MAP_HALF_SIZE + float(z_index) * step
-			var x1 := x0 + step
-			var z1 := z0 + step
-			_add_terrain_quad(surface, Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1))
-
+	var step := MAP_HALF_SIZE * 2.0 / TERRAIN_CELLS
+	var stride := TERRAIN_CELLS + 1
+	for z in range(stride):
+		for x in range(stride):
+			var point := Vector2(x, z) * step - Vector2.ONE * MAP_HALF_SIZE
+			var info := _get_road_info(point)
+			var width := _road_half_width(info.progress)
+			surface.set_uv(Vector2(info.distance - width, info.distance / width))
+			surface.add_vertex(Vector3(point.x, _blended_height(point, info), point.y))
+			if x > 0 and z > 0:
+				var i := z * stride + x
+				for vertex in [i - stride - 1, i - stride, i, i - stride - 1, i, i - 1]:
+					surface.add_index(vertex)
 	surface.generate_normals()
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.name = "ProceduralTerrain"
-	mesh_instance.mesh = surface.commit()
-	add_child(mesh_instance)
-
-
-func _add_road_mesh() -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(road_material)
-
-	var step := (MAP_HALF_SIZE * 2.0) / float(TERRAIN_CELLS)
-	for x_index in range(TERRAIN_CELLS):
-		for z_index in range(TERRAIN_CELLS):
-			var center := Vector2(
-				-MAP_HALF_SIZE + (float(x_index) + 0.5) * step,
-				-MAP_HALF_SIZE + (float(z_index) + 0.5) * step
-			)
-			var road_info := _get_road_info(center)
-			if road_info.distance > _road_half_width(road_info.progress) + 0.08:
-				continue
-
-			var x0 := center.x - step * 0.5
-			var z0 := center.y - step * 0.5
-			var x1 := center.x + step * 0.5
-			var z1 := center.y + step * 0.5
-			_add_road_quad(surface, Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1))
-
-	surface.generate_normals()
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.name = "ProceduralRoad"
-	mesh_instance.mesh = surface.commit()
-	add_child(mesh_instance)
+	var terrain := MeshInstance3D.new()
+	terrain.name = "ProceduralTerrain"
+	terrain.mesh = surface.commit()
+	add_child(terrain)
 
 
 func _build_navigation_graph() -> void:
@@ -322,7 +330,7 @@ func _build_navigation_graph() -> void:
 				continue
 
 			var point_id := _path_id(x_index, z_index)
-			navigation_graph.add_point(point_id, _world_from_ground(point))
+			navigation_graph.add_point(point_id, _world_from_ground(point), 1.0 + _get_road_info(point).distance * 1.8)
 
 	for x_index in range(PATH_CELLS + 1):
 		for z_index in range(PATH_CELLS + 1):
@@ -336,60 +344,28 @@ func _build_navigation_graph() -> void:
 					navigation_graph.connect_points(point_id, neighbor_id)
 
 
-func _add_terrain_quad(surface: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
-	_add_colored_vertex(surface, _world_from_ground(a), _terrain_color_at(a))
-	_add_colored_vertex(surface, _world_from_ground(b), _terrain_color_at(b))
-	_add_colored_vertex(surface, _world_from_ground(c), _terrain_color_at(c))
-	_add_colored_vertex(surface, _world_from_ground(a), _terrain_color_at(a))
-	_add_colored_vertex(surface, _world_from_ground(c), _terrain_color_at(c))
-	_add_colored_vertex(surface, _world_from_ground(d), _terrain_color_at(d))
-
-
-func _add_road_quad(surface: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
-	_add_colored_vertex(surface, _world_from_ground(a, 0.04), _road_color_at(a))
-	_add_colored_vertex(surface, _world_from_ground(b, 0.04), _road_color_at(b))
-	_add_colored_vertex(surface, _world_from_ground(c, 0.04), _road_color_at(c))
-	_add_colored_vertex(surface, _world_from_ground(a, 0.04), _road_color_at(a))
-	_add_colored_vertex(surface, _world_from_ground(c, 0.04), _road_color_at(c))
-	_add_colored_vertex(surface, _world_from_ground(d, 0.04), _road_color_at(d))
-
-
-func _add_colored_vertex(surface: SurfaceTool, vertex: Vector3, color: Color) -> void:
-	surface.set_color(color)
-	surface.add_vertex(vertex)
-
-
-func _add_marker(node_name: String, marker_position: Vector3, color: Color) -> void:
-	var marker := MeshInstance3D.new()
-	marker.name = node_name
-	marker.position = marker_position + Vector3(0.0, 0.35, 0.0)
-
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0 if node_name == "ExitGate" else 0.28
-	mesh.bottom_radius = 0.45
-	mesh.height = 0.7
-	marker.mesh = mesh
-	marker.material_override = Materials.standard(color)
-	add_child(marker)
-
-
 func _add_atmosphere() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.33, 0.39, 0.38)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.31, 0.37, 0.34)
-	environment.ambient_light_energy = 0.38
+	environment.ambient_light_color = Color("b7d6ff")
+	environment.ambient_light_energy = 0.43
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.15, 0.20, 0.18)
-	environment.fog_light_energy = 0.45
-	environment.fog_density = 0.018
-	environment.fog_sky_affect = 0.72
-	environment.volumetric_fog_enabled = true
-	environment.volumetric_fog_density = 0.022
-	environment.volumetric_fog_albedo = Color(0.15, 0.19, 0.17)
-	environment.volumetric_fog_length = 48.0
-	environment.volumetric_fog_detail_spread = 1.9
+	environment.fog_light_color = Color("607ca2")
+	environment.fog_light_energy = .4
+	environment.fog_density = 0.004
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.15
+	environment.ssao_intensity = 2.6
+	environment.glow_enabled = true
+	environment.glow_intensity = .48
+	environment.glow_bloom = 0.0
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = .73
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 1.18
+	environment.adjustment_contrast = 1.08
 
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "Atmosphere"
@@ -468,8 +444,11 @@ func _world_from_ground(point: Vector2, y_offset: float = 0.0) -> Vector3:
 
 
 func _height_at(point: Vector2) -> float:
+	return _blended_height(point, _get_road_info(point))
+
+
+func _blended_height(point: Vector2, road_info: RoadInfo) -> float:
 	var rolling_height := _rolling_height_at(point)
-	var road_info := _get_road_info(point)
 	var progress := road_info.progress
 	var road_height: float = _road_height(progress)
 	var road_blend: float = 1.0 - clampf(road_info.distance / (_road_half_width(progress) + 1.15), 0.0, 1.0)
@@ -487,38 +466,10 @@ func _rolling_height_at(point: Vector2) -> float:
 		var influence := 1.0 - clampf(point.distance_to(feature_point) / feature_radius, 0.0, 1.0)
 		seeded_features += smoothstep(0.0, 1.0, influence) * feature.w
 
-	var distant_rolloff := smoothstep(PLAYABLE_HALF_SIZE * 0.82, MAP_HALF_SIZE, maxf(absf(point.x), absf(point.y)))
-	var outer_terrain: float = -0.28 + 0.18 * terrain_noise.get_noise_2d(point.x + 41.0, point.y - 17.0)
-	return lerp(ridge_height + detail + seeded_features, outer_terrain, distant_rolloff * 0.62)
-
-
-func _terrain_color_at(point: Vector2) -> Color:
-	var height := _height_at(point)
-	var slope := _get_local_slope(point)
-	var lowland := Color(0.12, 0.27, 0.14)
-	var meadow := Color(0.20, 0.39, 0.18)
-	var high_grass := Color(0.30, 0.36, 0.20)
-	var stone := Color(0.28, 0.28, 0.23)
-	var color := lowland.lerp(meadow, smoothstep(-0.35, 0.7, height))
-	color = color.lerp(high_grass, smoothstep(0.55, 1.25, height) * 0.52)
-	color = color.lerp(stone, smoothstep(0.36, 0.86, slope))
-	var edge_mist := _edge_atmosphere_amount(point)
-	color = color.lerp(Color(0.045, 0.075, 0.065), edge_mist * 0.82)
-	return color
-
-
-func _road_color_at(point: Vector2) -> Color:
-	var road_info := _get_road_info(point)
-	var edge_ratio := clampf(road_info.distance / maxf(0.01, _road_half_width(road_info.progress)), 0.0, 1.0)
-	var center := Color(0.36, 0.27, 0.17)
-	var edge := Color(0.20, 0.16, 0.11)
-	var color := center.lerp(edge, smoothstep(0.48, 1.0, edge_ratio))
-	return color.lerp(Color(0.06, 0.055, 0.045), _edge_atmosphere_amount(point) * 0.75)
-
-
-func _edge_atmosphere_amount(point: Vector2) -> float:
-	var distance_to_edge: float = maxf(absf(point.x), absf(point.y))
-	return smoothstep(PLAYABLE_HALF_SIZE + 7.0, MAP_HALF_SIZE - 1.5, distance_to_edge)
+	var rim := point.length() + ridge_height * 5.5
+	var coast := smoothstep(12.7, 15.4, rim)
+	var cliffs := smoothstep(16.8, 22.0, rim)
+	return lerpf(ridge_height + detail + seeded_features, -2.2, coast) + cliffs * (4.0 + ridge_height * 10.0)
 
 
 func _road_height(progress: float) -> float:
@@ -551,7 +502,7 @@ func _get_road_info(point: Vector2) -> RoadInfo:
 	var closest_distance: float = INF
 	var closest_progress := 0.0
 	var traveled := 0.0
-	var total_length := _road_length()
+	var total_length := route_length
 
 	for index in range(road_points.size() - 1):
 		var start: Vector2 = road_points[index]
@@ -616,10 +567,14 @@ func _refine_hit_distance(ray_origin: Vector3, ray_direction: Vector3, min_dista
 
 
 func _get_blocked_reason(ground_point: Vector2, occupied_positions: Array[Vector3]) -> String:
-	if absf(ground_point.x) > MAP_HALF_SIZE or absf(ground_point.y) > MAP_HALF_SIZE:
-		return "Build inside the map."
+	if ground_point.length() > 12.0 or valley.is_wooded(ground_point):
+		return "Build in an open meadow."
 
-	if _is_road(ground_point):
+	if ground_point.distance_to(start_point) < 1.65 or ground_point.distance_to(exit_point) < 2.1:
+		return "Keep the gates clear."
+
+	var info := _get_road_info(ground_point)
+	if info.distance < _road_half_width(info.progress) + 0.38:
 		return "Can't build on the road."
 
 	if _get_local_slope(ground_point) > MAX_BUILD_SLOPE:

@@ -16,17 +16,18 @@ const PAN_BUTTON: MouseButton = MOUSE_BUTTON_MIDDLE
 @export var tilt_speed: float = 0.18
 @export var zoom_step: float = 1.15
 @export var min_distance: float = 7.0
-@export var max_distance: float = 20.0
+@export var max_distance: float = 42.0
 @export var min_tilt_degrees: float = 36.0
 @export var max_tilt_degrees: float = 72.0
 
 var camera: Camera3D
 var map_half_size: float = 7.0
 var target_position: Vector3 = Vector3.ZERO
-var yaw_degrees: float = 0.0
-var tilt_degrees: float = 54.0
-var distance: float = 14.5
+var yaw_degrees: float = -17.0
+var tilt_degrees: float = 49.0
+var distance: float = 26.0
 var controls_enabled: bool = false
+var right_click_reserved := false
 var is_rotating: bool = false
 var is_panning: bool = false
 var terrain_picker: Callable
@@ -37,6 +38,9 @@ var has_pan_anchor: bool = false
 
 func setup(new_camera: Camera3D, new_map_half_size: float, new_terrain_picker: Callable) -> void:
 	camera = new_camera
+	camera.fov = 38.0
+	target_position.z = 1.65
+	distance = maxf(25.0, 42.5 / camera.get_viewport().get_visible_rect().size.aspect())
 	map_half_size = new_map_half_size
 	terrain_picker = new_terrain_picker
 	_apply_camera_transform()
@@ -86,6 +90,8 @@ func _handle_mouse_button(mouse_button: InputEventMouseButton) -> void:
 		return
 
 	if mouse_button.button_index == ROTATE_BUTTON:
+		if right_click_reserved:
+			return
 		is_rotating = mouse_button.pressed
 		get_viewport().set_input_as_handled()
 		return
@@ -159,7 +165,7 @@ func _pan_from_keyboard_and_edges(delta: float) -> void:
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		move_direction -= right
 
-	if not _is_camera_blocked_by_ui():
+	if not _is_camera_blocked_by_ui() and get_window().has_focus() and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position()):
 		var viewport_rect := get_viewport().get_visible_rect()
 		var mouse_position := get_viewport().get_mouse_position()
 		if mouse_position.y <= edge_size:

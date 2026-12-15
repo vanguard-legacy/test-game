@@ -11,8 +11,33 @@ const TowerModifiers := preload("res://scripts/tower_modifiers.gd")
 # Central balance catalogue. Keep numbers here, convert them into
 # typed definitions here, and keep gameplay scripts free of dictionary keys.
 
+const SIEGE_WAVE := 8
+const ENEMY_GKNIANT := "gkniant"
+const BOSS_BREACH := 10
+const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
+const FORECAST := ["Clear skies   ·   Narrow roads slow foes 25%", "Tailwind   ·   Enemies run 20% faster", "Mist   ·   Towers lose 1 m of range", "Snow   ·   Enemies move 18% slower"]
+const SEASON_SPEED := [1.0, 1.2, 1.0, .82]
+const MIST_RANGE := -1.0
+const CHOKE_SPEED := .75
+const NOVA_RADIUS := 2.8
+const NOVA_DAMAGE := 4.0
+const NOVA_SLOW := .28
+const NOVA_DURATION := 2.8
+const SHATTER_BONUS := 1.6
+const PERFECT_GOLD := 14
+const PERFECT_SCORE := 100
+const BOSS_MIN_SPEED := .68
+const ELITE_HEALTH_STEP := .21
+const CHAIN_REACH := 2.2
+const CHAIN_DAMAGE := .52
+const EXECUTE_HEALTH := .35
+const EXECUTE_DAMAGE := 2.0
+const FREEZE_RADIUS := 1.3
+const BLAST_BONUS := .95
+const SPLASH_DAMAGE := .55
+
 const STARTING_LIVES: int = 10
-const STARTING_GOLD: int = 150
+const STARTING_GOLD: int = 110
 const TOWER_COST: int = 50
 const MAX_TOWER_LOADOUT: int = 3
 const WAVE_CLEAR_XP: int = 12
@@ -23,9 +48,9 @@ const TOWER_BASE_FIRE_RATE: float = 0.45
 const TOWER_MAX_LEVEL: int = 3
 const TOWER_UPGRADE_BASE_COST: int = 60
 const TOWER_UPGRADE_COST_STEP: int = 45
-const TOWER_DAMAGE_STEP: float = 0.75
+const TOWER_DAMAGE_STEP: float = 0.6
 const TOWER_RANGE_STEP: float = 0.75
-const TOWER_FIRE_RATE_STEP: float = 0.07
+const TOWER_FIRE_RATE_STEP: float = 0.05
 const TOWER_MIN_FIRE_RATE: float = 0.22
 const TOWER_HEIGHT_DAMAGE_PER_METER: float = 0.12
 const TOWER_HEIGHT_RANGE_PER_METER: float = 0.55
@@ -46,6 +71,10 @@ const TOWER_EFFECT_SPLASH: String = "splash"
 const ENEMY_GOBBELIN: String = "gobbelin"
 const ENEMY_GNURUK: String = "gnuruk"
 const ENEMY_GNOGRE: String = "gnogre"
+
+
+static func season_for_wave(wave: int) -> int:
+	return ((maxi(wave, 1) - 1) >> 1) % SEASONS.size()
 
 
 static func get_starting_tower_ids() -> Array[String]:
@@ -79,7 +108,7 @@ static func get_tower_definition(tower_id: String) -> TowerDefinition:
 				"id": TOWER_FROST,
 				"name": "Frost Spire",
 				"short_name": "Frost",
-				"description": "Slows enemies with chilly shots.",
+				"description": "Chill foes for +60% damage from allies.",
 				"cost": 70,
 				"damage": 0.65,
 				"range": 5.4,
@@ -127,6 +156,18 @@ static func get_tower_definition(tower_id: String) -> TowerDefinition:
 			})
 
 
+static func mastery(tower_id: String) -> String:
+	match tower_id:
+		TOWER_LONGBOW:
+			return "Execute · double damage below 35% health"
+		TOWER_FROST:
+			return "Blizzard · chill nearby enemies"
+		TOWER_MORTAR:
+			return "Aftershock · wider blasts"
+		_:
+			return "Arc · bolts jump to a second enemy"
+
+
 static func get_tower_cost(tower_id: String) -> int:
 	return get_tower_definition(tower_id).cost
 
@@ -146,7 +187,7 @@ static func get_tower_terrain_bonus(terrain_height: float) -> TowerTerrainBonus:
 
 
 static func get_xp_required_for_level(level: int) -> int:
-	return 42 + max(0, level - 1) * 28
+	return 42 + max(0, level - 1) * 51
 
 
 static func get_reward_choices(owned_tower_ids: Array[String], chosen_reward_ids: Array[String], reward_level: int) -> Array[RewardDefinition]:
@@ -165,15 +206,21 @@ static func get_reward_choices(owned_tower_ids: Array[String], chosen_reward_ids
 
 static func get_enemy_definition(enemy_id: String) -> EnemyDefinition:
 	match enemy_id:
+		ENEMY_GKNIANT:
+			return EnemyDefinition.new({
+				"id": ENEMY_GKNIANT, "name": "Gkniant", "health": 415.0,
+				"speed": 1.3, "gold": 80, "score": 1000, "xp": 40, "scale": 2.2,
+				"body_color": Color("923150"), "ear_color": Color("fd9d4b"), "hat_color": Color("ffb21c"),
+			})
 		ENEMY_GNURUK:
 			return EnemyDefinition.new({
 				"id": ENEMY_GNURUK,
 				"name": "Gnuruk",
 				"health": 1.35,
-				"health_scale": 0.18,
+				"health_scale": 0.41,
 				"speed": 2.35,
 				"speed_scale": 0.07,
-				"gold": 8,
+				"gold": 2,
 				"score": 14,
 				"xp": 8,
 				"scale": 0.88,
@@ -186,10 +233,10 @@ static func get_enemy_definition(enemy_id: String) -> EnemyDefinition:
 				"id": ENEMY_GNOGRE,
 				"name": "Gnogre",
 				"health": 5.2,
-				"health_scale": 0.55,
+				"health_scale": 1.65,
 				"speed": 1.05,
 				"speed_scale": 0.025,
-				"gold": 22,
+				"gold": 6,
 				"score": 35,
 				"xp": 18,
 				"scale": 1.45,
@@ -202,16 +249,16 @@ static func get_enemy_definition(enemy_id: String) -> EnemyDefinition:
 				"id": ENEMY_GOBBELIN,
 				"name": "Gobbelin",
 				"health": 2.0,
-				"health_scale": 0.28,
+				"health_scale": 0.57,
 				"speed": 1.75,
 				"speed_scale": 0.05,
-				"gold": 10,
+				"gold": 3,
 				"score": 10,
 				"xp": 6,
 				"scale": 1.0,
 				"body_color": Color(0.30, 0.72, 0.25),
 				"ear_color": Color(0.19, 0.46, 0.18),
-				"hat_color": Color(0.20, 0.15, 0.12),
+				"hat_color": Color("db2828"),
 			})
 
 
@@ -288,6 +335,10 @@ static func _make_scaling_wave(wave: int) -> WaveDefinition:
 			enemy_ids.append(ENEMY_GNURUK)
 		else:
 			enemy_ids.append(ENEMY_GOBBELIN)
+
+	if wave == SIEGE_WAVE:
+		enemy_ids.insert(8, ENEMY_GKNIANT)
+		return WaveDefinition.from_values("The Gkniant marches! One breach will fell the keep.", enemy_ids, 0.4)
 
 	return WaveDefinition.from_values(
 		"Wave %d: mixed raiders." % wave,

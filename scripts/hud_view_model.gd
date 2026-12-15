@@ -19,3 +19,7 @@ var is_building: bool = false
 var can_start_wave: bool = false
 var auto_start_next_wave: bool = false
 var game_speed: float = 1.0
+var season: int = 0
+var wave_active: bool = false
+var nova_ready: bool = false
+var aiming_nova: bool = false

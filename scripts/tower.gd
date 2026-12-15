@@ -1,6 +1,7 @@
 extends Node3D
 class_name DefenseTower
 
+const Kit := preload("res://scripts/miniatures.gd")
 const GameBalance := preload("res://scripts/game_balance.gd")
 const TowerDefinition := preload("res://scripts/tower_definition.gd")
 const TowerModifiers := preload("res://scripts/tower_modifiers.gd")
@@ -12,6 +13,11 @@ const TowerProjectile := preload("res://scripts/tower_projectile.gd")
 # Tower combat actor. Definitions provide base identity and visuals; local level
 # and run-wide modifiers combine into the live combat stats recalculated here.
 
+signal struck(point: Vector3, radius: float, tint: Color)
+
+var weather_range := 0.0
+var target_mode := 0
+const PRIORITIES := ["First", "Strongest", "Nearest"]
 var targets: Array[Enemy] = []
 var cooldown: float = 0.0
 var tower_id: String = GameBalance.TOWER_GWIZARD
@@ -33,9 +39,6 @@ var global_modifiers: TowerModifiers = GameBalance.get_default_tower_modifiers()
 var terrain_bonus: TowerTerrainBonus = GameBalance.get_tower_terrain_bonus(0.0)
 var is_selected: bool = false
 var projectile_rng := RandomNumberGenerator.new()
-var range_material := Materials.transparent(Color(0.55, 0.80, 1.0, 0.12))
-var selected_range_material := Materials.transparent(Color(1.0, 0.84, 0.28, 0.28))
-
 @onready var focus_crystal: MeshInstance3D = $FocusCrystal
 @onready var tower_range: MeshInstance3D = $TowerRange
 @onready var roof: MeshInstance3D = $Roof
@@ -43,7 +46,7 @@ var selected_range_material := Materials.transparent(Color(1.0, 0.84, 0.28, 0.28
 @onready var beam: MeshInstance3D = $AttackBeam
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	cooldown -= delta
 	if cooldown > 0.0:
 		return
@@ -53,7 +56,7 @@ func _process(delta: float) -> void:
 		return
 
 	var beam_end := target.global_position + Vector3(0.0, 0.35, 0.0)
-	var attack_origin := global_position + Vector3(0.0, 1.22, 0.0)
+	var attack_origin := focus_crystal.global_position
 	_show_projectile(attack_origin, beam_end, target)
 	cooldown = fire_rate
 
@@ -63,6 +66,7 @@ func setup(new_tower_id: String, modifiers: TowerModifiers) -> void:
 	build_cost = GameBalance.get_tower_cost(tower_id)
 	global_modifiers = modifiers.duplicate_modifiers()
 	_apply_tower_definition(GameBalance.get_tower_definition(tower_id))
+	_add_details()
 
 
 func set_targets(new_targets: Array[Enemy]) -> void:
@@ -83,24 +87,27 @@ func apply_terrain_bonus(new_terrain_bonus: TowerTerrainBonus) -> void:
 
 func set_selected(new_is_selected: bool) -> void:
 	is_selected = new_is_selected
-	tower_range.visible = is_selected
-	tower_range.material_override = selected_range_material if is_selected else range_material
 
 
 func _find_target() -> Enemy:
-	var closest: Enemy = null
-	var closest_distance := attack_range
-
+	var best: Enemy
+	var highest := -INF
 	for target in targets:
-		if not is_instance_valid(target):
+		if not is_instance_valid(target) or target.is_finished:
 			continue
-
-		var distance := global_position.distance_to(target.global_position)
-		if distance <= closest_distance:
-			closest_distance = distance
-			closest = target
-
-	return closest
+		var offset := target.global_position - global_position
+		var distance := Vector2(offset.x, offset.z).length()
+		if distance > attack_range:
+			continue
+		var priority := float(target.target_index) - target.global_position.distance_to(target.path_points[target.target_index])
+		if target_mode == 1:
+			priority = target.health
+		elif target_mode == 2:
+			priority = -distance
+		if priority > highest:
+			highest = priority
+			best = target
+	return best
 
 
 func can_upgrade() -> bool:
@@ -129,9 +136,9 @@ func get_display_name() -> String:
 
 func get_upgrade_summary() -> String:
 	if not can_upgrade():
-		return "Fully upgraded"
+		return GameBalance.mastery(tower_id)
 
-	return "Upgrade: %d gold" % get_upgrade_cost()
+	return "Upgrade: %d gold\nLv. 3  %s" % [get_upgrade_cost(), GameBalance.mastery(tower_id)]
 
 
 func get_sell_value() -> int:
@@ -144,7 +151,6 @@ func get_hover_description() -> String:
 
 func _ready() -> void:
 	projectile_rng.randomize()
-	tower_range.material_override = range_material
 	tower_range.visible = false
 	beam.visible = false
 	_apply_tower_definition(GameBalance.get_tower_definition(tower_id))
@@ -152,22 +158,41 @@ func _ready() -> void:
 
 
 func _attack(target: Enemy) -> void:
+	var hit := damage
+	if target.slow_timer > 0 and effect != GameBalance.TOWER_EFFECT_FROST:
+		hit *= GameBalance.SHATTER_BONUS
+	var mastered := level == GameBalance.TOWER_MAX_LEVEL
+	var center := target.global_position
+	var radius := .32
 	match effect:
 		GameBalance.TOWER_EFFECT_FROST:
-			target.take_damage(damage)
+			if mastered:
+				radius = GameBalance.FREEZE_RADIUS
+				for nearby in targets:
+					if nearby.global_position.distance_to(center) <= radius:
+						nearby.apply_slow(slow_multiplier, slow_duration)
+			target.take_damage(hit)
 			if is_instance_valid(target):
 				target.apply_slow(slow_multiplier, slow_duration)
 		GameBalance.TOWER_EFFECT_SPLASH:
-			var splash_center := target.global_position
-			target.take_damage(damage)
+			radius = splash_radius + (GameBalance.BLAST_BONUS if mastered else 0.0)
+			target.take_damage(hit)
 			for nearby_target in targets.duplicate():
 				if not is_instance_valid(nearby_target) or nearby_target == target:
 					continue
 
-				if nearby_target.global_position.distance_to(splash_center) <= splash_radius:
-					nearby_target.take_damage(damage * 0.55)
-		_:
-			target.take_damage(damage)
+				if nearby_target.global_position.distance_to(center) <= radius:
+					nearby_target.take_damage(damage * GameBalance.SPLASH_DAMAGE)
+		GameBalance.TOWER_EFFECT_BOLT:
+			if mastered and tower_id == GameBalance.TOWER_LONGBOW and target.health < target.max_health * GameBalance.EXECUTE_HEALTH:
+				hit *= GameBalance.EXECUTE_DAMAGE
+			target.take_damage(hit)
+			if mastered and tower_id == GameBalance.TOWER_GWIZARD:
+				for nearby in targets:
+					if nearby != target and nearby.global_position.distance_to(center) <= GameBalance.CHAIN_REACH:
+						nearby.take_damage(hit * GameBalance.CHAIN_DAMAGE)
+						break
+	struck.emit(center, radius, beam_color)
 
 
 func _get_effect_summary() -> String:
@@ -200,26 +225,65 @@ func _apply_tower_definition(definition: TowerDefinition) -> void:
 
 func _recalculate_stats() -> void:
 	damage = (base_damage + float(level - 1) * GameBalance.TOWER_DAMAGE_STEP) * global_modifiers.damage_multiplier * terrain_bonus.damage_multiplier
-	attack_range = base_range + float(level - 1) * GameBalance.TOWER_RANGE_STEP + global_modifiers.range_bonus + terrain_bonus.range_bonus
+	attack_range = base_range + weather_range + float(level - 1) * GameBalance.TOWER_RANGE_STEP + global_modifiers.range_bonus + terrain_bonus.range_bonus
 	fire_rate = maxf(GameBalance.TOWER_MIN_FIRE_RATE, (base_fire_rate - float(level - 1) * GameBalance.TOWER_FIRE_RATE_STEP) * global_modifiers.fire_rate_multiplier)
 
 
 func _update_upgrade_visuals() -> void:
+	if level == GameBalance.TOWER_MAX_LEVEL and not has_node("Crown"):
+		var crown := Node3D.new()
+		crown.name = "Crown"
+		add_child(crown)
+		var jewels := Kit.new()
+		for i in 8:
+			var offset := Vector3(0,.84,.6).rotated(Vector3.UP, i*TAU/8)
+			jewels.add(Kit.Shape.PINE, offset, Vector3(.17,.56,.17),Color("ffcd50"))
+		jewels.bake(crown)
 	var crystal_scale := 0.85 + float(level - 1) * 0.18
 	focus_crystal.scale = Vector3(crystal_scale, 1.3 + float(level - 1) * 0.18, crystal_scale)
-	var mesh := tower_range.mesh as CylinderMesh
-	if mesh != null:
-		mesh.top_radius = attack_range
-		mesh.bottom_radius = attack_range
+	focus_crystal.position.y = 1.53 + (level-1)*.1
+	roof.scale = Vector3(1.15,1.25,1.15) if tower_id != GameBalance.TOWER_LONGBOW else Vector3(1.05,.4,1.05)
+
+
+func _add_details() -> void:
+	var trim := Kit.new()
+	var gold := Color("ffc346")
+	var stone := Color("dad0bb")
+	var wood := Color("593028")
+	trim.add(Kit.Shape.PILLAR,Vector3(0,-.55,0),Vector3(1.18,.45,1.18),Color("737082"))
+	trim.add(Kit.Shape.PILLAR,Vector3(0,.26,0),Vector3(1.02,.15,1.02),wood)
+	trim.add(Kit.Shape.PILLAR,Vector3(0,.61,0),Vector3(1.33,.09,1.33),gold)
+	for i in 8:
+		var angle := i*TAU/8
+		var radial := Vector3.BACK.rotated(Vector3.UP,angle)
+		trim.add(Kit.Shape.BLOCK,radial*.44+Vector3.UP*.44,Vector3(.07,.38,.08),wood,angle)
+		trim.add(Kit.Shape.BLOCK,radial*.446-Vector3.UP*.03,Vector3(.1,.25,.05),Color("ffd66a"),angle)
+		if tower_id == GameBalance.TOWER_LONGBOW:
+			trim.add(Kit.Shape.BLOCK,radial*.51+Vector3.UP*.84,Vector3(.24,.42,.19),stone,angle)
+		elif i%2 == 0 and tower_id != GameBalance.TOWER_GWIZARD:
+			trim.add(Kit.Shape.GEM,radial*.46+Vector3.UP*1.07,Vector3(.24,.89,.24),beam_color,angle)
+	if tower_id != GameBalance.TOWER_LONGBOW:
+		for i in 3:
+			var width := 1.37 - i*.35
+			trim.add(Kit.Shape.PILLAR,Vector3(0,.65+i*.195,0),Vector3(width,.047,width), wood if i == 1 else gold)
+	trim.bake(self)
+	focus_crystal.material_override = Materials.unshaded(beam_color * 2.2)
+	var orbit := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = .32
+	ring.outer_radius = .36
+	ring.rings = 32
+	ring.ring_segments = 6
+	orbit.mesh = ring
+	orbit.rotation.z = .46
+	orbit.material_override = Materials.standard(gold)
+	focus_crystal.add_child(orbit)
 
 
 func _show_projectile(from_position: Vector3, to_position: Vector3, target: Enemy) -> void:
 	var projectile := TowerProjectile.new()
-	var projectile_parent := get_tree().current_scene
-	if projectile_parent == null:
-		projectile_parent = get_parent()
-
-	projectile_parent.add_child(projectile)
+	get_parent().add_child(projectile)
+	projectile.follow = target
 	projectile.impact.connect(_on_projectile_impact.bind(target))
 	projectile.setup(from_position, to_position, _get_projectile_color())
 
@@ -229,7 +293,7 @@ func _on_projectile_impact(target: Variant) -> void:
 		return
 
 	var enemy := target as Enemy
-	if enemy == null:
+	if enemy == null or enemy.is_finished:
 		return
 
 	_attack(enemy)

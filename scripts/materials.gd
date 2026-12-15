@@ -4,23 +4,21 @@ extends RefCounted
 
 const TERRAIN_SHADER_CODE: String = """
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-
+uniform int season = 0;
+uniform vec3 reach = vec3(0.0);
+uniform vec3 ink : source_color = vec3(1.0);
 varying vec3 world_position;
 
-float hash(vec2 point) {
-	return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453123);
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
-float value_noise(vec2 point) {
-	vec2 cell = floor(point);
-	vec2 local = fract(point);
-	vec2 curve = local * local * (3.0 - 2.0 * local);
-	float a = hash(cell);
-	float b = hash(cell + vec2(1.0, 0.0));
-	float c = hash(cell + vec2(0.0, 1.0));
-	float d = hash(cell + vec2(1.0, 1.0));
-	return mix(mix(a, b, curve.x), mix(c, d, curve.x), curve.y);
+float noise2d(vec2 p) {
+	vec2 cell = floor(p), t = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+	return mix(mix(hash(cell), hash(cell + vec2(1,0)), t.x),
+		mix(hash(cell + vec2(0,1)), hash(cell + vec2(1,1)), t.x), t.y);
 }
 
 void vertex() {
@@ -28,40 +26,28 @@ void vertex() {
 }
 
 void fragment() {
-	float large_grain = value_noise(world_position.xz * 1.1);
-	float fine_grain = value_noise(world_position.xz * 4.5);
-	float altitude = smoothstep(0.75, 1.75, world_position.y);
-	float lowland_shadow = 1.0 - smoothstep(-0.45, 0.35, world_position.y);
-	vec3 color = COLOR.rgb;
-	color = mix(color, vec3(0.35, 0.36, 0.29), altitude * 0.42);
-	color = mix(color, vec3(0.12, 0.20, 0.13), lowland_shadow * 0.20);
-	color *= 0.70 + large_grain * 0.28 + fine_grain * 0.10;
-	ALBEDO = color;
-	ROUGHNESS = 0.92;
-}
-"""
-
-const ROAD_SHADER_CODE: String = """
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-
-varying vec3 world_position;
-
-float hash(vec2 point) {
-	return fract(sin(dot(point, vec2(269.5, 183.3))) * 23819.171);
-}
-
-void vertex() {
-	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
-void fragment() {
-	float stone = hash(floor(world_position.xz * 2.4));
-	float rut = sin((world_position.x + world_position.z) * 5.0) * 0.5 + 0.5;
-	vec3 color = COLOR.rgb * (0.62 + stone * 0.20);
-	color = mix(color, vec3(0.22, 0.17, 0.11), rut * 0.22);
-	ALBEDO = color;
-	ROUGHNESS = 0.96;
+	vec2 p = world_position.xz;
+	float tuft = noise2d(p * 4.0);
+	float grain = noise2d(p * 22.0);
+	float light = smoothstep(.18,.89,noise2d(p * .33)*.6 + noise2d(p*1.4)*.25 + tuft*.15 + world_position.y*.14);
+	vec3 grass = mix(vec3(.045,.18,.105), vec3(.38,.59,.115), light);
+	if (season == 1) grass = mix(vec3(.11,.23,.06),vec3(.69,.59,.12),light);
+	if (season == 2) grass = mix(vec3(.14,.12,.08),vec3(.68,.34,.075),light);
+	if (season == 3) grass = mix(vec3(.14,.26,.36),vec3(.84,.94,1.), smoothstep(.03,.66,light + tuft*.23));
+	float edge = UV.x + (tuft-.5)*.23 + (grain-.5)*.1;
+	float road = 1.0 - smoothstep(-.06, .06, edge);
+	vec3 earth = mix(vec3(.36,.165,.065),vec3(.83,.51,.225), smoothstep(-.06,.53,-edge));
+	if (season == 3) earth = mix(earth,vec3(.35,.35,.43),.6);
+	float ruts = smoothstep(.04,.09,abs(UV.y-.44));
+	earth *= .76 + .18*ruts + .14*tuft;
+	ALBEDO = mix(grass,earth,road) * (.78 + .24*tuft + .14*grain);
+	float foam = 1.0-smoothstep(-.76,-.66,world_position.y + .055*tuft);
+	ALBEDO = mix(ALBEDO,vec3(.46,.83,.78),foam);
+	ROUGHNESS = .96;
+	if (reach.z > 0.0) {
+		float d = distance(p, reach.xy)-reach.z;
+		EMISSION = ink * ((1.0-smoothstep(.018,.047,abs(d))) + (1.0-step(0.0,d))*(.055+.22*road));
+	}
 }
 """
 
@@ -146,17 +132,6 @@ static func terrain() -> Material:
 
 	var shader := Shader.new()
 	shader.code = TERRAIN_SHADER_CODE
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	return material
-
-
-static func road() -> Material:
-	if DisplayServer.get_name() == "headless":
-		return vertex_colored()
-
-	var shader := Shader.new()
-	shader.code = ROAD_SHADER_CODE
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	return material

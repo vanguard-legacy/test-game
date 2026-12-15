@@ -1,4 +1,4 @@
-# Test Game
+# Everfall · G'wizard Defense
 
 A 3D high-fantasy medieval tower defense game where terrain height, path width, seasons, weather, towers, and enemy variety shape the defense.
 
@@ -6,33 +6,36 @@ See `DESIGN.md` for the current design brief, `CHANGELOG.md` for project history
 
 ## Game
 
-Open the project in Godot and run the main scene. The current build focuses on:
+Run the main scene in Godot 4.6 and choose **Begin siege**. Leave the map seed blank to explore a new valley or enter `20260522` for the regression map. The red gate sends raiders toward the blue keep. Start with two G'wizards on bends where their highlighted arcs cover several stretches of road.
 
-- A larger generated 3D terrain map with low ground, ridges, valleys, and wider build zones.
-- A longer procedural road with multiple bends, climbs, descents, chokepoints, and wider sections.
-- Procedural terrain and road materials with height tinting, edge darkening, and subtle surface grain.
-- Terrain-height bonuses that reward placing towers on high ground and warn about low ground.
-- Player-placed G'wizard towers.
-- Strategy-style camera controls for panning, rotating, and zooming around the terrain.
-- Multiple enemy types that ask the map for an auto-generated route to the exit.
-- Three persistent build slots, starting with the G'wizard tower and unlocking more tower types through XP rewards.
-- XP reward choices that offer one of three run upgrades, including tower unlocks and global tower buffs.
-- Selectable towers with gold upgrades for stronger damage, range, and fire rate.
-- A game menu for starting, pausing, restarting, and quitting.
-- A scrollable command log that keeps the run's event history visible.
-- Lives, gold, score, waves, and a restart prompt after defeat.
+| Input | Action |
+| --- | --- |
+| 1, 2, 3 | Pick a tower slot, then left-click a valid site |
+| Space | Start the next wave |
+| F | Aim Frost Nova, then click a group. A miss preserves the charge |
+| Left click | Inspect a tower or clear the current selection |
+| T / U | Cycle target priority / upgrade the selected tower |
+| Esc | Cancel aiming or building, pause, or resume |
+| Right drag / middle drag | Orbit and tilt / pan |
+| Wheel / WASD / arrows | Zoom / move |
 
-Build towers from the HUD build panel, click a green patch of terrain to place them, then press Start Wave when the defense is ready.
-Hover tower buttons or placed towers to inspect their role and stats. Camera controls are disabled while menus and reward choices are open.
+### Surviving the siege
+
+- The forecast applies to the wave shown in the HUD. Spring is calm, summer speeds enemies up, autumn mist reduces range and winter snow slows enemies. Each season lasts two waves.
+- Narrow road segments slow traffic by 25%. High sites improve damage and range. Hover the red gate to scout the enemy mix.
+- Each wave grants one Frost Nova. Chilled targets take 60% more direct damage from non-frost towers. The Gkniant resists strong slows.
+- Draft XP rewards while fighting. At level three, G'wizards chain bolts, Longbows execute weakened enemies, Frost Spires chill groups and Rune Mortars widen their blasts.
+- A flawless defense earns 14 gold and 100 points. On wave eight, the crowned Gkniant costs ten lives if it reaches the keep. Win to unlock endless waves for that run.
+- Best scores save locally in `user://everfall.cfg` at wave clear or defeat. The sound toggle lasts for the session.
 
 The game is split into small Godot scenes:
 
 - `scenes/main.tscn` coordinates the round and tower placement.
-- `scenes/level_map.tscn` owns the simple terrain and path.
+- `scenes/level_map.tscn` owns the seeded terrain, path, camera and valley scenery.
 - `scenes/tower.tscn` owns the tower asset and attacks.
 - `scenes/enemy.tscn` owns the enemy asset, movement, and health.
 - `scenes/hud.tscn` owns the container-based HUD and build/start-wave UI.
-- `assets/ui/icons/` contains the first generated UI icons.
+- `assets/ui/icons/` contains the UI icons. The title and pause screens share the original illustration in `assets/ui/everfall.png`.
 
 Game balance lives in `scripts/game_balance.gd`, but gameplay scripts consume typed definitions from `scripts/tower_definition.gd`, `scripts/enemy_definition.gd`, `scripts/wave_definition.gd`, and `scripts/reward_definition.gd`. Run progress lives in `scripts/run_state.gd`; HUD updates flow through `scripts/hud_view_model.gd`; terrain/build queries use small typed result objects instead of ad hoc dictionaries.
 
@@ -79,5 +82,7 @@ For combat-loop changes, run the short headless smoke:
 ```powershell
 ./tools/validate-godot.ps1 -RunSmoke
 ```
+
+Run the full siege smoke with the normal economy, boss, endless transition, restart and defeat checks with `./tools/validate-godot.ps1 -RunSiege`. Headless tests skip score writes. The validator prefers the Windows console executable and treats warnings, errors and missing logs as failures.
 
 To inspect the exact commands without launching Godot, add `-ShowCommandOnly`.

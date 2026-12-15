@@ -43,14 +43,15 @@ func begin_placement(new_occupied_positions: Array[Vector3]) -> void:
 	placement_mode_changed.emit(true)
 
 
-func cancel_placement() -> void:
+func cancel_placement(announce: bool = true) -> void:
 	if not is_active:
 		return
 
 	is_active = false
 	current_result = BuildPlacementResult.new()
 	preview.visible = false
-	placement_cancelled.emit()
+	if announce:
+		placement_cancelled.emit()
 	placement_mode_changed.emit(false)
 
 
@@ -85,6 +86,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mouse_event.button_index != MOUSE_BUTTON_LEFT:
 		return
 
+	current_result = level_map.find_build_position(active_camera, mouse_event.position, occupied_positions)
 	if current_result.is_valid:
 		placement_confirmed.emit(current_result.position)
 	else:
@@ -94,6 +96,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _update_preview() -> void:
+	if get_viewport().gui_get_hovered_control() != null:
+		preview.hide()
+		current_result = BuildPlacementResult.new()
+		placement_updated.emit(current_result)
+		return
 	var mouse_position := get_viewport().get_mouse_position()
 	current_result = level_map.find_build_position(active_camera, mouse_position, occupied_positions)
 	placement_updated.emit(current_result)

@@ -4,6 +4,8 @@ class_name DefenseEnemy
 signal reached_exit(enemy: DefenseEnemy)
 signal defeated(enemy: DefenseEnemy)
 
+const GameBalance := preload("res://scripts/game_balance.gd")
+const Kit := preload("res://scripts/miniatures.gd")
 const EnemyDefinition := preload("res://scripts/enemy_definition.gd")
 const DamageNumber := preload("res://scripts/damage_number.gd")
 const Materials := preload("res://scripts/materials.gd")
@@ -17,6 +19,8 @@ const HEALTH_BAR_Y: float = 1.14
 const TURN_SPEED: float = 10.0
 
 var path_points: Array[Vector3] = []
+var choke_points := PackedByteArray()
+var stride := 0.0
 var target_index: int = 1
 var enemy_id: String = "gobbelin"
 var enemy_type_name: String = "Gobbelin"
@@ -39,27 +43,35 @@ var health_bar_fill: MeshInstance3D
 @onready var right_ear: MeshInstance3D = $RightEar
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if is_finished or path_points.size() < 2:
 		return
 
-	_update_slow(delta)
+	var remaining := delta
+	while remaining > 0.0 and not is_finished:
+		var velocity := speed * slow_multiplier
+		if target_index < choke_points.size() and choke_points[target_index]:
+			velocity *= GameBalance.CHOKE_SPEED
+		var to_target := path_points[target_index] - global_position
+		var travel_time := to_target.length() / velocity
+		var step := minf(remaining, travel_time)
+		if slow_timer > 0.0:
+			step = minf(step, slow_timer)
+		_face_direction(to_target, step)
+		global_position += to_target.normalized() * velocity * step
+		stride += step * velocity * 8.0
+		remaining -= step
+		_update_slow(step)
+		if step >= travel_time:
+			global_position = path_points[target_index]
+			target_index += 1
+			if target_index >= path_points.size():
+				is_finished = true
+				reached_exit.emit(self)
+				return
+	body.rotation.z = .13 * sin(stride)
+	hat.position.y = .78 + .065 * absf(sin(stride))
 	_update_health_bar()
-	var target := path_points[target_index]
-	var to_target := target - global_position
-	var distance := to_target.length()
-	var step := speed * slow_multiplier * delta
-
-	if distance <= step:
-		global_position = target
-		target_index += 1
-		if target_index >= path_points.size():
-			is_finished = true
-			reached_exit.emit(self)
-	else:
-		var walk_direction := to_target.normalized()
-		_face_direction(walk_direction, delta)
-		global_position += walk_direction * step
 
 
 func setup(points: Array[Vector3], wave: int, definition: EnemyDefinition) -> void:
@@ -68,8 +80,10 @@ func setup(points: Array[Vector3], wave: int, definition: EnemyDefinition) -> vo
 	enemy_id = definition.id
 	enemy_type_name = definition.display_name
 	max_health = definition.health_for_wave(wave)
+	if enemy_id != GameBalance.ENEMY_GKNIANT:
+		max_health *= 1.0 + maxi(wave - 4, 0) * GameBalance.ELITE_HEALTH_STEP
 	health = max_health
-	speed = definition.speed_for_wave(wave)
+	speed = definition.speed_for_wave(wave) * GameBalance.SEASON_SPEED[GameBalance.season_for_wave(wave)]
 	gold_reward = definition.gold_reward
 	score_reward = definition.score_reward
 	xp_reward = definition.xp_reward
@@ -97,6 +111,8 @@ func take_damage(amount: float) -> void:
 
 
 func apply_slow(multiplier: float, duration: float) -> void:
+	if enemy_id == GameBalance.ENEMY_GKNIANT:
+		multiplier = maxf(multiplier, GameBalance.BOSS_MIN_SPEED)
 	slow_multiplier = minf(slow_multiplier, multiplier)
 	slow_timer = maxf(slow_timer, duration)
 
@@ -104,8 +120,24 @@ func apply_slow(multiplier: float, duration: float) -> void:
 func _apply_enemy_visuals(definition: EnemyDefinition) -> void:
 	name = enemy_type_name
 	scale = Vector3.ONE * definition.visual_scale
-	body.material_override = Materials.standard(definition.body_color)
-	head.material_override = body.material_override
+	body.material_override = Materials.standard(definition.hat_color.darkened(.22))
+	head.material_override = Materials.standard(definition.body_color)
+	body.position.y = .24
+	body.scale.y = .67
+	left_ear.scale.x = 2.2
+	right_ear.scale.x = 2.2
+	var gear := Kit.new()
+	gear.add(Kit.Shape.PILLAR, Vector3(0,.26,0), Vector3(.49,.1,.49), Color("452533"))
+	for side in [-1,1]:
+		gear.add(Kit.Shape.ROCK,Vector3(.14*side,.066,-.05),Vector3(.23,.18,.29), Color("492d29"))
+		if enemy_id in [GameBalance.ENEMY_GNOGRE, GameBalance.ENEMY_GKNIANT]:
+			gear.add(Kit.Shape.PINE,Vector3(.23*side,.78,0),Vector3(.19,.39,.19), Color("ffdb81"),0,.47*side)
+			gear.add(Kit.Shape.ROCK,Vector3(.25*side,.33,0),Vector3(.27,.26,.32),Color("515363"))
+	if enemy_id == GameBalance.ENEMY_GKNIANT:
+		gear.add(Kit.Shape.PILLAR, Vector3(0,.72,0), Vector3(.6,.14,.6),Color("ffb51a"))
+		for i in 6:
+			gear.add(Kit.Shape.PINE,Vector3(0,.88,.24).rotated(Vector3.UP,i*TAU/6),Vector3(.19,.34,.19),Color("ffe355"))
+	gear.bake(self)
 	hat.material_override = Materials.standard(definition.hat_color)
 	left_ear.material_override = Materials.standard(definition.ear_color)
 	right_ear.material_override = left_ear.material_override
@@ -128,7 +160,7 @@ func _build_health_bar() -> void:
 
 	health_bar_fill = MeshInstance3D.new()
 	health_bar_fill.name = "Fill"
-	health_bar_fill.position = Vector3(0.0, 0.006, 0.0)
+	health_bar_fill.position.z = .012
 	health_bar_fill.mesh = _make_bar_mesh(HEALTH_BAR_WIDTH, 0.052)
 	health_bar_fill.material_override = Materials.unshaded(Color(0.86, 0.16, 0.10, 0.98))
 	health_bar_root.add_child(health_bar_fill)
@@ -146,9 +178,10 @@ func _update_health_bar() -> void:
 
 	var camera := get_viewport().get_camera_3d()
 	if camera != null:
-		health_bar_root.look_at(camera.global_position, Vector3.UP)
-		health_bar_root.rotate_y(PI)
+		health_bar_root.global_basis = camera.global_basis * scale.x
 
+	health_bar_root.visible = health < max_health or slow_timer > 0 or enemy_id == GameBalance.ENEMY_GKNIANT
+	health_bar_fill.material_override.albedo_color = Color("51eaff") if slow_timer > 0 else Color("ff4336")
 	var ratio := clampf(health / maxf(max_health, 0.01), 0.0, 1.0)
 	health_bar_fill.scale.x = ratio
 	health_bar_fill.position.x = -(HEALTH_BAR_WIDTH * (1.0 - ratio)) * 0.5
@@ -156,8 +189,9 @@ func _update_health_bar() -> void:
 
 func _spawn_damage_number(amount: float) -> void:
 	var damage_number := DamageNumber.new()
-	add_child(damage_number)
-	damage_number.setup(amount, Color(1.0, 0.72, 0.28))
+	get_parent().add_child(damage_number)
+	damage_number.setup(amount, Color("80faff") if slow_timer > 0 else Color("ffda67"))
+	damage_number.global_position += global_position + Vector3.UP * (scale.y - 1.0)
 
 
 func _face_direction(direction: Vector3, delta: float) -> void:

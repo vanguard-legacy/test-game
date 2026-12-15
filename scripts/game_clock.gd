@@ -18,6 +18,9 @@ func set_speed(requested_speed: float) -> bool:
 		return false
 
 	speed = requested_speed
+	# Preserve the simulation step at high playback speeds.
+	Engine.physics_ticks_per_second = int(60 * speed)
+	Engine.max_physics_steps_per_frame = int(8 * speed)
 	Engine.time_scale = speed
 	speed_changed.emit(speed)
 	return true
@@ -29,4 +32,4 @@ func reset() -> void:
 
 func restore_engine_default() -> void:
 	speed = DEFAULT_SPEED
-	Engine.time_scale = DEFAULT_SPEED
+	set_speed(DEFAULT_SPEED)

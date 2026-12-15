@@ -9,7 +9,7 @@ This file is the working map for the game codebase. It documents the purpose of 
 - [x] Gameplay scripts: all files under `scripts/`.
 - [x] Validation and setup tools: all files under `tools/`.
 - [x] Smoke tests: all files under `tests/`.
-- [x] Authored UI assets: all SVG files under `assets/ui/icons/`.
+- [x] Authored UI assets: the menu painting and icons under `assets/ui/`.
 - [x] Godot metadata: `.uid` and `.import` files are tracked as engine metadata with no authored functions.
 - [x] Vendor addon files: `addons/godot-git-plugin/` files are third-party plugin assets with no local gameplay functions.
 
@@ -37,7 +37,7 @@ This file. It maps authored files, generated metadata, vendor files, and functio
 
 ### `project.godot`
 
-Godot project configuration. It sets the project name, main scene, renderer features, Git plugin loading, Jolt Physics, and Windows rendering driver.
+Godot project configuration. It sets the project name, main scene, renderer features, Git plugin loading, Jolt Physics, Windows rendering driver, adaptive 1280 × 720 canvas and 4× MSAA. The Git extension loads through the editor version-control setting.
 
 ## Scenes
 
@@ -51,7 +51,7 @@ Map scene root for procedural terrain, road/path generation, camera setup, and b
 
 ### `scenes/hud.tscn`
 
-Container-based HUD scene. It owns top-bar stats, 1x through 32x speed controls, auto-wave controls, build controls, tower upgrade/sell controls, command log, main menu overlay with seed/loading controls, compact reward panel, and tooltip nodes.
+Container-based HUD scene. It owns top-bar stats, 1x through 32x speed controls, auto-wave controls, build controls, Frost Nova, forecast, tower priority/upgrade/sell controls, command log, main menu overlay with seed/loading controls, compact reward panel, and tooltip nodes.
 
 ### `scenes/tower.tscn`
 
@@ -95,7 +95,7 @@ RTS-style camera controller for keyboard/edge panning, middle-mouse terrain-anch
 
 Runtime enemy actor. It follows map paths while turning to face movement direction, receives damage and slow effects, shows a health bar and damage numbers, and emits lifecycle signals when defeated or when it reaches the exit.
 
-- `_process(delta)`: Advances the enemy along its path and emits `reached_exit` when it finishes.
+- `_physics_process(delta)` spends each tick across waypoints and slow boundaries, applies choke speeds and emits `reached_exit` when it finishes.
 - `setup(points, wave, definition)`: Applies path, wave-scaled stats, rewards, initial position, and visuals from an enemy definition.
 - `take_damage(amount)`: Reduces health and emits `defeated` when health reaches zero.
 - `apply_slow(multiplier, duration)`: Applies or refreshes a movement slow effect.
@@ -144,6 +144,9 @@ Central balance catalogue for lives, gold, towers, enemies, rewards, height bonu
 - `_make_unlock_reward(tower_id)`: Builds a reward that unlocks a tower type.
 - `_get_height_bonus_label(terrain_height)`: Converts height into a readable terrain-bonus label.
 - `_pick_reward_choices(candidates, reward_level)`: Selects up to three reward choices from available candidates.
+
+- `season_for_wave(wave)` maps each pair of waves to a season.
+- `mastery(tower_id)` supplies the level-three ability description.
 
 ### `scripts/game_clock.gd`
 
@@ -203,6 +206,11 @@ Presentation and input layer for the HUD. It renders view models, manages menus/
 - `_position_tower_tooltip()`: Clamps the tooltip near the cursor inside the viewport.
 - `_scroll_command_log_to_bottom()`: Scrolls the command log to its newest line.
 
+- `_set_loadout(ids)` caches slot costs, names, icons and tooltips after a draft or reset.
+- `_on_sound_toggled(muted)` updates the button label and emits sound intent.
+- `show_record(best, score)` displays the objective or the current result and record.
+- `_unhandled_key_input(event)` handles pause resume and defeat restart while the world is paused.
+
 ### `scripts/hud_view_model.gd`
 
 One-frame HUD data snapshot built by `main.gd` and consumed by `hud.gd`.
@@ -224,32 +232,27 @@ Seeded procedural map owner. It creates broad surrounding terrain, a central gen
 - `get_start_position()`: Returns the 3D start point on generated terrain.
 - `get_exit_position()`: Returns the 3D exit point on generated terrain.
 - `find_path(from_position, to_position)`: Uses the AStar road graph to return a smoothed path between two world positions.
-- `get_enemy_path()`: Returns a fresh path from start to exit for spawned enemies.
+- `get_enemy_path()`: Returns the shared route cached at map generation. Enemy instances read its parallel choke flags.
 - `find_build_position(camera, mouse_position, occupied_positions)`: Converts cursor position into a tower build result with validation.
 - `find_terrain_position(camera, mouse_position)`: Raycasts against the procedural heightfield using camera projection.
 - `is_spawn_hovered(camera, mouse_position)`: Reports whether the cursor is hovering the enemy spawn marker.
 - `get_tower_terrain_bonus(build_position)`: Converts a build position into a tower height bonus.
-- `_build_world()`: Creates the camera, camera controller, sun, terrain mesh, road mesh, atmosphere, fog banks, and start/exit markers.
+- `_build_world()`: Creates the camera, camera controller, sun, terrain, atmosphere, fog banks and the seeded valley.
 - `_configure_generation()`: Applies the map seed to terrain noise, detail noise, route generation, and terrain features.
 - `_generate_road_points(rng)`: Builds a deterministic winding road from start to exit inside the playable area.
 - `_generate_terrain_features(rng)`: Builds deterministic hill and valley features that blend into the terrain heightfield.
-- `_add_terrain_mesh()`: Generates the terrain mesh grid and assigns terrain material.
-- `_add_road_mesh()`: Generates the road mesh over cells that overlap the authored road.
+- `_add_terrain_mesh()`: Builds an indexed grid with road edge and rut distances in UVs.
+- `_blended_height(point, road_info)` uses a known road sample to avoid repeating nearest-segment work.
+- `set_season(index)` changes vegetation, terrain, weather, sunlight and fog.
+- `show_radius(center, radius, color)` paints tower or spell reach directly on terrain. A zero radius clears it.
 - `_build_navigation_graph()`: Builds AStar points and connections over road cells.
-- `_add_terrain_quad(surface, a, b, c, d)`: Adds two colored triangles for one terrain cell.
-- `_add_road_quad(surface, a, b, c, d)`: Adds two colored triangles for one road cell.
-- `_add_colored_vertex(surface, vertex, color)`: Adds one vertex with vertex color to a surface.
-- `_add_marker(node_name, marker_position, color)`: Creates a start or exit marker mesh.
-- `_add_atmosphere()`: Adds world environment fog, volumetric fog, ambient light, and background color for distance atmosphere.
+- `_add_atmosphere()`: Adds ambient light, fog, glow, tone mapping and ambient occlusion.
 - `_add_fog_banks()`: Places seeded, clustered fog banks around the outer terrain.
 - `_add_fog_bank_cluster(parent, index, ground_point, rng)`: Creates one overlapping cluster of shader-softened volumetric-style mist puffs.
 - `_animate_fog_banks()`: Applies real-time seeded drift, breathing scale, and slow yaw to generated fog bank clusters.
 - `_world_from_ground(point, y_offset)`: Converts an X/Z ground point into a 3D world position at generated height.
 - `_height_at(point)`: Calculates blended terrain and road height for a ground point.
 - `_rolling_height_at(point)`: Calculates the seed-driven terrain height before road smoothing is applied.
-- `_terrain_color_at(point)`: Picks terrain vertex color from height and local slope.
-- `_road_color_at(point)`: Picks road vertex color from distance to road edge.
-- `_edge_atmosphere_amount(point)`: Calculates how much terrain and road color should fade into the edge atmosphere.
 - `_road_height(progress)`: Evaluates road elevation along route progress.
 - `_road_half_width(progress)`: Evaluates changing road half-width along route progress.
 - `_is_road(point)`: Returns whether a ground point lies inside the road width.
@@ -268,8 +271,15 @@ Game coordinator. It connects map generation, placement, HUD, clock, run state, 
 - `_ready()`: Restores default game speed, connects scene signals, and shows the initial menu.
 - `_connect_scene_signals()`: Wires map placement signals and HUD intent signals into coordinator handlers.
 - `_show_initial_menu()`: Clears log, shows the seed-aware initial menu, and refreshes HUD.
-- `_process(delta)`: Advances spawning/wave-complete checks, hover tooltips, and HUD updates while the game is active.
-- `_unhandled_input(event)`: Handles restart, pause/menu, tower selection, and deselection input.
+- `_physics_process(delta)` advances the spawn queue and checks for the end of the wave.
+- `_process(_delta)` updates aim and selection rings, tooltips and HUD.
+- `_apply_season()` and `_weather_range()` synchronize terrain, weather and tower reach with the forecast.
+- `_cycle_priority()` changes the selected tower's targeting rule.
+- `_toggle_nova()` and `_cast_nova(center)` control aiming, cold damage, charge use and slowing.
+- `_burst(center, radius, tint)` creates a short expanding impact ring.
+- `_show_result(title, victory)` pauses for a score summary and the victory or defeat choices.
+- `_on_sound_toggled(muted)` and `_notification(what)` handle sound controls and window close.
+- `_unhandled_input(event)`: Handles tower and spell shortcuts, wave start, selection and pause.
 - `_start_next_wave()`: Starts the next wave from balance data and cancels tower placement.
 - `_spawn_wave_enemies(delta)`: Counts down spawn cooldown and spawns the next queued enemy.
 - `_spawn_enemy(enemy_id)`: Instantiates an enemy, applies setup, connects lifecycle signals, and tracks it.
@@ -304,7 +314,7 @@ Game coordinator. It connects map generation, placement, HUD, clock, run state, 
 - `_get_tower_positions()`: Collects placed tower positions for placement spacing checks.
 - `_select_tower(tower)`: Deselects the previous tower, selects a new one, and updates tower controls.
 - `_clear_selected_tower()`: Clears current tower selection and updates tower controls.
-- `_find_tower_at_mouse()`: Picks a tower under the mouse using screen-space then terrain-space checks.
+- `_find_tower_at_mouse(mouse_position)`: Picks a tower under the mouse using screen-space then terrain-space checks.
 - `_find_tower_near_screen_position(camera, mouse_position)`: Returns the closest tower projected near the cursor.
 - `_open_pause_menu()`: Pauses and opens the menu when the game can be paused.
 - `_open_reward_choices()`: Drafts reward choices, shows the non-modal reward panel without pausing gameplay, or marks rewards exhausted when the finite pool is empty.
@@ -330,7 +340,6 @@ Shared 3D material and shader factory for terrain, roads, tower visuals, enemies
 - `unshaded(color)`: Creates an unshaded material from the standard material setup.
 - `vertex_colored()`: Creates a material that uses mesh vertex colors as albedo.
 - `terrain()`: Returns the terrain shader material, or a vertex-color fallback in headless mode.
-- `road()`: Returns the road shader material, or a vertex-color fallback in headless mode.
 - `fog_bank()`: Returns the animated noisy volumetric-style fog bank shader material, or an alpha fallback in headless mode.
 
 ### `scripts/reward_definition.gd`
@@ -359,6 +368,10 @@ Pure run-state model with no scene nodes. It owns economy, wave queue, XP/reward
 - `exhaust_rewards()`: Clears pending reward state and prevents future XP from opening reward drafts.
 - `can_afford_any_owned_tower()`: Reports whether current gold can buy any unlocked tower.
 
+- `finish_wave()` awards perfect bonuses and records siege completion.
+- `forecast_wave()` and `season()` report the active wave or next planning phase.
+- `load_record()` and `save_record()` manage the best score in user storage, skipping writes in headless tests.
+
 ### `scripts/terrain_query.gd`
 
 Typed result for camera-to-terrain hit checks.
@@ -375,13 +388,13 @@ Typed UI payload for tooltip title/body pairs.
 
 Runtime tower actor. It handles targeting, delayed-impact arcing projectile attacks, upgrades, terrain/global modifiers, selection visuals, selling value, and hover text.
 
-- `_process(delta)`: Updates beam visibility, counts down attack cooldown, finds targets, attacks, and shows beams.
+- `_physics_process(delta)` counts down the cooldown, picks a target and launches a homing projectile.
 - `setup(new_tower_id, modifiers)`: Applies tower identity, cost, global modifiers, and definition data.
 - `set_targets(new_targets)`: Stores the shared enemy target array.
 - `apply_global_modifiers(modifiers)`: Copies run-wide tower modifiers and recalculates stats.
 - `apply_terrain_bonus(new_terrain_bonus)`: Stores terrain-derived modifiers and recalculates stats.
-- `set_selected(new_is_selected)`: Shows or hides the selected tower range highlight.
-- `_find_target()`: Chooses the closest valid enemy inside attack range.
+- `set_selected(new_is_selected)`: Tracks selection while Main drives terrain range shading.
+- `_find_target()`: Ranks in-range targets by path progress, current health or horizontal distance.
 - `can_upgrade()`: Reports whether the tower is below max level.
 - `get_upgrade_cost()`: Returns the next upgrade cost or zero at max level.
 - `upgrade()`: Increases level and refreshes stats/visual scale.
@@ -389,12 +402,13 @@ Runtime tower actor. It handles targeting, delayed-impact arcing projectile atta
 - `get_upgrade_summary()`: Returns upgrade cost text or max-level text.
 - `get_sell_value()`: Returns half of the tower build cost.
 - `get_hover_description()`: Returns multi-line combat, terrain, upgrade, and sell tooltip text.
-- `_ready()`: Initializes range material, applies current tower definition, and refreshes visuals.
-- `_attack(target)`: Applies bolt, frost, or splash attack behavior after a projectile impacts.
+- `_ready()`: Hides legacy meshes, applies the tower definition and refreshes visuals.
+- `_attack(target)`: Applies chill synergy, damage and mastery effects on impact and signals the visual burst.
 - `_get_effect_summary()`: Returns readable text for the tower effect.
 - `_apply_tower_definition(definition)`: Copies definition stats/visual colors and refreshes live stats.
 - `_recalculate_stats()`: Combines base stats, level bonuses, global modifiers, and terrain bonuses.
-- `_update_upgrade_visuals()`: Scales the focus crystal and tower range mesh to current level/range.
+- `_update_upgrade_visuals()`: Scales the crystal and adds the mastery crown at level three.
+- `_add_details()` batches trim, lit windows, crystals and battlements and adds the focus ring.
 - `_show_projectile(from_position, to_position, target)`: Spawns a visual projectile that travels from tower to target on a parabolic arc.
 - `_on_projectile_impact(target)`: Applies delayed damage when the projectile animation finishes, if the target is still valid.
 - `_get_projectile_color()`: Chooses a small random color variation from the tower's base shot color.
@@ -404,7 +418,7 @@ Runtime tower actor. It handles targeting, delayed-impact arcing projectile atta
 Lightweight projectile animation for tower attacks. It draws a small glowing shot along a parabolic path with a short trail, emits `impact` at the end of its flight, then frees itself.
 
 - `setup(new_start_position, new_end_position, new_color)`: Stores flight endpoints/color, builds visuals, and positions the shot at launch.
-- `_process(delta)`: Advances flight progress, emits impact, and frees the projectile at impact time.
+- `_physics_process(delta)` tracks the moving target, advances flight progress, emits impact, and frees the projectile at impact time.
 - `_build_visuals()`: Creates the projectile sphere and trail mesh.
 - `_update_visuals(progress)`: Moves and orients the projectile along the arc and refreshes its trail.
 - `_update_trail(progress)`: Rebuilds the trailing line behind the projectile.
@@ -432,7 +446,7 @@ Tower placement preview and click lifecycle controller.
 - `_ready()`: Builds the placement preview mesh.
 - `setup(map)`: Stores the level map and active camera.
 - `begin_placement(new_occupied_positions)`: Starts placement with current occupied tower positions.
-- `cancel_placement()`: Ends placement, hides preview, resets result, and emits cancellation/state signals.
+- `cancel_placement(announce)`: Ends placement, hides preview, resets result, and emits cancellation/state signals.
 - `_process(_delta)`: Updates the placement preview while placement is active.
 - `_unhandled_input(event)`: Handles cancel/confirm input during placement.
 - `_update_preview()`: Queries build validity, emits placement updates, positions preview, and sets preview material.
@@ -452,6 +466,30 @@ Shared HUD style factory and color constants.
 - `panel_style()`: Creates the shared panel stylebox.
 - `button_style(color)`: Creates a shared button stylebox for a given button color.
 
+- `display_font()` selects a serif display face with system fallbacks.
+
+### `scripts/miniatures.gd`
+
+- `add(shape, at, size, color, yaw, roll)` collects transforms and colors by shape.
+- `bake(parent, material)` emits one MultiMesh batch per populated shape.
+- `_mesh(shape)` chooses primitive geometry or the custom folded pine skirt from `_boughs()`.
+
+### `scripts/valley.gd`
+
+- `populate(land)` seeds scenery placement, batches meshes and creates seasonal materials.
+- `is_wooded(point)` checks tree and boulder clearance for tower builds.
+- `_pine(props, plants, at, size)` and `_rock(props, at, size)` add trees and stones.
+- `_roadside(land, props)` places lanterns and fences along the road.
+- `_gateway(at, keep)` builds the spawn and keep gatehouses.
+- `_water()` adds a rippling lake around the island.
+- `_weather()` and `set_season(index)` configure falling leaves or snow and change foliage color.
+
+### `scripts/soundscape.gd`
+
+- `_ready()` prepares the audio bank outside headless mode.
+- `_add_cue(notes, duration, volume)` synthesizes a PCM chord and registers its player.
+- `play(cue)` respects mute and throttles impact playback. `silence()` stops all cues.
+
 ### `scripts/wave_definition.gd`
 
 Typed wave data consumed by run state and spawning code.
@@ -460,6 +498,11 @@ Typed wave data consumed by run state and spawning code.
 - `_copy_enemy_ids(value)`: Copies a variant array into a typed string array.
 
 ## Tests
+
+### `tests/siege_smoke.gd`
+
+- `_initialize()` defers `_run()` until tree startup. The scenario plays eight waves with legal placements and checks seasons, Frost Nova misses and hits, victory, endless continuation, restart and a fatal breach.
+- `_prepare_defense()` spends earned gold on a reproducible defense and upgrades.
 
 ### `tests/stability_smoke.gd`
 
@@ -491,12 +534,14 @@ No named PowerShell functions.
 
 ### `tools/validate-godot.ps1`
 
-PowerShell validation wrapper that resolves Godot, keeps validation logs under `.godot/codex_validation`, runs project validation, and optionally runs the stability smoke.
+PowerShell validation wrapper that resolves Godot, keeps validation logs under `.godot/codex_validation`, runs project validation, prefers the Windows console binary, rejects missing logs or warnings, and optionally runs the stability or siege smoke.
 
 - `Resolve-Godot(ExplicitPath)`: Resolves an explicit Godot executable, `GODOT_EXE`, a PATH command, or a project-local candidate.
 - `Read-Log-With-Retry(Path, ExpectedPattern, Attempts)`: Reads a Godot log file, retrying until content or an expected pattern appears.
 
 ## Assets And Metadata
+
+The illustrated menu backdrop is `assets/ui/everfall.png`. Godot owns its `.import` metadata.
 
 ### Authored UI Icons
 
@@ -516,7 +561,14 @@ PowerShell validation wrapper that resolves Godot, keeps validation logs under `
 
 The following files are Godot UID metadata for scripts and contain no authored functions:
 
+- `scripts/damage_number.gd.uid`
+- `scripts/game_clock.gd.uid`
+- `scripts/miniatures.gd.uid`
+- `scripts/valley.gd.uid`
+- `scripts/soundscape.gd.uid`
+- `scripts/tower_projectile.gd.uid`
 - `scripts/build_placement_result.gd.uid`
+- `tests/siege_smoke.gd.uid`
 - `scripts/camera_controller.gd.uid`
 - `scripts/enemy.gd.uid`
 - `scripts/enemy_definition.gd.uid`

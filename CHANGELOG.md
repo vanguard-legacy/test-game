@@ -2,6 +2,10 @@
 
 This file summarizes each day of meaningful project work in short, future-facing notes. Keep entries in reverse chronological order, with exactly two sentences per date so the changelog stays readable as the project grows.
 
+## 2026-12-15
+
+Everfall adds an eight-wave seasonal siege, a Gkniant boss, endless play, high scores, Frost Nova, tower priorities and masteries, and fixed-step combat with chokepoint slows. The new valley uses an indexed terrain mesh, batched scenery, seasonal shaders and weather, an illustrated menu, a compact HUD and synthesized audio, with stricter Godot validation and a full-run smoke test.
+
 ## 2026-05-23
 
 We changed reward choices from full-screen gameplay interruptions into a compact non-modal HUD panel so the run keeps moving while players decide, then added enemy-facing movement and delayed-impact arcing tower projectiles with varied shot colors. We also added an Auto Wave toggle, expanded speed controls up to 32x, removed infinite stipend fallback rewards, added spawn-wave previews plus enemy health/damage feedback, and extended the smoke test to cover scaled enemy facing.

@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3 uid="uid://bw2ougbjr4g31"]
+[gd_scene load_steps=6 format=3 uid="uid://bw2ougbjr4g31"]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/tower.svg" id="2_tower"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/cancel.svg" id="3_cancel"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/wave.svg" id="4_wave"]
+
+[ext_resource type="Texture2D" path="res://assets/ui/everfall.png" id="5_art"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -32,23 +34,23 @@ mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="TopBar" type="PanelContainer" parent="Root/Layout"]
-custom_minimum_size = Vector2(0, 84)
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="Margin" type="MarginContainer" parent="Root/Layout/TopBar"]
 layout_mode = 2
 theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 10
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_bottom = 6
 
 [node name="StatsRow" type="HBoxContainer" parent="Root/Layout/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="Root/Layout/TopBar/Margin/StatsRow"]
-custom_minimum_size = Vector2(190, 0)
+custom_minimum_size = Vector2(135, 0)
 layout_mode = 2
 text = "G'wizard Defense"
 vertical_alignment = 1
@@ -135,38 +137,38 @@ layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="Speed1xButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow/SpeedControls"]
-custom_minimum_size = Vector2(46, 42)
+custom_minimum_size = Vector2(39, 36)
 layout_mode = 2
 toggle_mode = true
 button_pressed = true
 text = "1x"
 
 [node name="Speed2xButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow/SpeedControls"]
-custom_minimum_size = Vector2(46, 42)
+custom_minimum_size = Vector2(39, 36)
 layout_mode = 2
 toggle_mode = true
 text = "2x"
 
 [node name="Speed4xButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow/SpeedControls"]
-custom_minimum_size = Vector2(46, 42)
+custom_minimum_size = Vector2(39, 36)
 layout_mode = 2
 toggle_mode = true
 text = "4x"
 
 [node name="Speed8xButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow/SpeedControls"]
-custom_minimum_size = Vector2(46, 42)
+custom_minimum_size = Vector2(39, 36)
 layout_mode = 2
 toggle_mode = true
 text = "8x"
 
 [node name="Speed16xButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow/SpeedControls"]
-custom_minimum_size = Vector2(52, 42)
+custom_minimum_size = Vector2(44, 36)
 layout_mode = 2
 toggle_mode = true
 text = "16x"
 
 [node name="Speed32xButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow/SpeedControls"]
-custom_minimum_size = Vector2(52, 42)
+custom_minimum_size = Vector2(44, 36)
 layout_mode = 2
 toggle_mode = true
 text = "32x"
@@ -176,15 +178,23 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="AutoStartButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow"]
-custom_minimum_size = Vector2(112, 42)
+custom_minimum_size = Vector2(92, 36)
 layout_mode = 2
 toggle_mode = true
 text = "Auto Wave"
 
 [node name="MenuButton" type="Button" parent="Root/Layout/TopBar/Margin/StatsRow"]
-custom_minimum_size = Vector2(90, 42)
+custom_minimum_size = Vector2(69, 36)
 layout_mode = 2
 text = "Menu"
+
+[node name="Forecast" type="Label" parent="Root/Layout"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.12, 0.95)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 16
+mouse_filter = 2
 
 [node name="Spacer" type="Control" parent="Root/Layout"]
 layout_mode = 2
@@ -197,101 +207,104 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
 [node name="BuildPanel" type="PanelContainer" parent="Root/Layout/BottomRow"]
-custom_minimum_size = Vector2(310, 306)
+custom_minimum_size = Vector2(418, 100)
 layout_mode = 2
 size_flags_vertical = 8
 
 [node name="Margin" type="MarginContainer" parent="Root/Layout/BottomRow/BuildPanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 9
 theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 9
 
 [node name="Stack" type="VBoxContainer" parent="Root/Layout/BottomRow/BuildPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 5
 
 [node name="BuildTitle" type="Label" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
 layout_mode = 2
 text = "Build"
 
-[node name="BuildTowerButton" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
+[node name="Slots" type="HBoxContainer" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="BuildTowerButton" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack/Slots"]
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(120, 54)
 layout_mode = 2
 text = "G'wizard Tower"
 icon = ExtResource("2_tower")
 
-[node name="BuildTowerButton2" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
+[node name="BuildTowerButton2" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack/Slots"]
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(120, 54)
+layout_mode = 2
+text = "Locked"
+icon = ExtResource("2_tower")
+
+[node name="BuildTowerButton3" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack/Slots"]
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(120, 54)
 layout_mode = 2
 text = "Locked Tower Slot"
 icon = ExtResource("2_tower")
-
-[node name="BuildTowerButton3" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-text = "Locked Tower Slot"
-icon = ExtResource("2_tower")
-
-[node name="CancelBuildButton" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-text = "Cancel Build"
-icon = ExtResource("3_cancel")
-
-[node name="StartWaveButton" type="Button" parent="Root/Layout/BottomRow/BuildPanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-text = "Start Wave"
-icon = ExtResource("4_wave")
 
 [node name="UpgradePanel" type="PanelContainer" parent="Root/Layout/BottomRow"]
-custom_minimum_size = Vector2(310, 306)
+custom_minimum_size = Vector2(410, 100)
+size_flags_horizontal = 3
 layout_mode = 2
 size_flags_vertical = 8
 
 [node name="Margin" type="MarginContainer" parent="Root/Layout/BottomRow/UpgradePanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 9
 theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 9
 
 [node name="Stack" type="VBoxContainer" parent="Root/Layout/BottomRow/UpgradePanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 5
 
 [node name="UpgradeTitle" type="Label" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack"]
 layout_mode = 2
 text = "Tower"
 
 [node name="SelectedTowerLabel" type="Label" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "No tower selected"
 autowrap_mode = 3
 
 [node name="TowerStatsLabel" type="Label" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 21)
 layout_mode = 2
 text = "Select a tower to view upgrades."
 autowrap_mode = 3
 
-[node name="UpgradeTowerButton" type="Button" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
+[node name="Actions" type="HBoxContainer" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack"]
 layout_mode = 2
+
+[node name="Priority" type="Button" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="UpgradeTowerButton" type="Button" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
 text = "Upgrade Tower"
 icon = ExtResource("2_tower")
 
-[node name="SellTowerButton" type="Button" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 42)
+[node name="SellTowerButton" type="Button" parent="Root/Layout/BottomRow/UpgradePanel/Margin/Stack/Actions"]
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Sell Tower"
 icon = ExtResource("3_cancel")
 
 [node name="MessagePanel" type="PanelContainer" parent="Root/Layout/BottomRow"]
-custom_minimum_size = Vector2(360, 306)
+custom_minimum_size = Vector2(360, 100)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 8
@@ -299,9 +312,9 @@ size_flags_vertical = 8
 [node name="Margin" type="MarginContainer" parent="Root/Layout/BottomRow/MessagePanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 9
 theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 9
 
 [node name="Stack" type="VBoxContainer" parent="Root/Layout/BottomRow/MessagePanel/Margin"]
 layout_mode = 2
@@ -312,7 +325,7 @@ layout_mode = 2
 text = "Command"
 
 [node name="MessageScroll" type="ScrollContainer" parent="Root/Layout/BottomRow/MessagePanel/Margin/Stack"]
-custom_minimum_size = Vector2(0, 218)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
@@ -325,6 +338,27 @@ size_flags_vertical = 3
 text = "Build a tower, then start the wave."
 autowrap_mode = 3
 
+[node name="Orders" type="HBoxContainer" parent="Root/Layout/BottomRow"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_constants/separation = 9
+
+[node name="CancelBuildButton" type="Button" parent="Root/Layout/BottomRow/Orders"]
+custom_minimum_size = Vector2(136, 100)
+layout_mode = 2
+text = "Cancel\n[Esc]"
+icon = ExtResource("3_cancel")
+
+[node name="Nova" type="Button" parent="Root/Layout/BottomRow/Orders"]
+custom_minimum_size = Vector2(136, 100)
+layout_mode = 2
+
+[node name="StartWaveButton" type="Button" parent="Root/Layout/BottomRow/Orders"]
+custom_minimum_size = Vector2(174, 100)
+layout_mode = 2
+text = "Start Wave"
+icon = ExtResource("4_wave")
+
 [node name="MenuOverlay" type="Control" parent="Root"]
 visible = false
 layout_mode = 1
@@ -334,6 +368,15 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
+[node name="Painting" type="TextureRect" parent="Root/MenuOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+expand_mode = 1
+stretch_mode = 6
+texture = ExtResource("5_art")
+
 [node name="Dim" type="ColorRect" parent="Root/MenuOverlay"]
 layout_mode = 1
 anchors_preset = 15
@@ -341,20 +384,17 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.025, 0.022, 0.72)
+color = Color(0.01, 0.05, 0.08, 0.12)
 
 [node name="MenuPanel" type="PanelContainer" parent="Root/MenuOverlay"]
-custom_minimum_size = Vector2(360, 0)
+custom_minimum_size = Vector2(408, 0)
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
+anchor_left = 0.215
+anchor_right = 0.215
 anchor_top = 0.5
-anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -170.0
-offset_right = 180.0
-offset_bottom = 170.0
+offset_left = -204.0
+offset_right = 204.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -369,10 +409,22 @@ theme_override_constants/margin_bottom = 16
 layout_mode = 2
 theme_override_constants/separation = 12
 
+[node name="Hero" type="Label" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
+layout_mode = 2
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(1, 0.81, 0.43, 1)
+theme_override_font_sizes/font_size = 15
+text = "✦    G ’ W I Z A R D    D E F E N S E    ✦"
+
 [node name="MenuTitle" type="Label" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
 layout_mode = 2
 text = "G'wizard Defense"
 horizontal_alignment = 1
+
+[node name="Record" type="Label" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
+layout_mode = 2
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(1, 0.91, 0.7, 1)
 
 [node name="ResumeButton" type="Button" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
 custom_minimum_size = Vector2(0, 44)
@@ -382,12 +434,18 @@ text = "Resume"
 [node name="NewGameButton" type="Button" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "Generate New Map"
+text = "Begin siege"
 
 [node name="RestartButton" type="Button" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Restart Same Seed"
+
+[node name="Sound" type="Button" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+toggle_mode = true
+text = "Sound   ·   On"
 
 [node name="QuitButton" type="Button" parent="Root/MenuOverlay/MenuPanel/Margin/Stack"]
 custom_minimum_size = Vector2(0, 44)
@@ -415,15 +473,15 @@ grow_vertical = 2
 color = Color(0.02, 0.025, 0.022, 0.76)
 
 [node name="RewardPanel" type="PanelContainer" parent="Root/RewardOverlay"]
-custom_minimum_size = Vector2(760, 174)
+custom_minimum_size = Vector2(900, 100)
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -380.0
-offset_top = 104.0
-offset_right = 380.0
-offset_bottom = 278.0
+offset_left = -450.0
+offset_top = 90.0
+offset_right = 450.0
+offset_bottom = 190.0
 grow_horizontal = 2
 
 [node name="Margin" type="MarginContainer" parent="Root/RewardOverlay/RewardPanel"]
@@ -447,19 +505,19 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="RewardChoice1Button" type="Button" parent="Root/RewardOverlay/RewardPanel/Margin/Stack/RewardChoices"]
-custom_minimum_size = Vector2(230, 82)
+custom_minimum_size = Vector2(230, 55)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Reward"
 
 [node name="RewardChoice2Button" type="Button" parent="Root/RewardOverlay/RewardPanel/Margin/Stack/RewardChoices"]
-custom_minimum_size = Vector2(230, 82)
+custom_minimum_size = Vector2(230, 55)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Reward"
 
 [node name="RewardChoice3Button" type="Button" parent="Root/RewardOverlay/RewardPanel/Margin/Stack/RewardChoices"]
-custom_minimum_size = Vector2(230, 82)
+custom_minimum_size = Vector2(230, 55)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Reward"
@@ -473,9 +531,9 @@ mouse_filter = 2
 [node name="Margin" type="MarginContainer" parent="Root/TowerTooltip"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 10
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_bottom = 6
 
 [node name="Stack" type="VBoxContainer" parent="Root/TowerTooltip/Margin"]
 layout_mode = 2

@@ -16,6 +16,10 @@ var score: int = 0
 var xp: int = 0
 var xp_to_next: int = GameBalance.get_xp_required_for_level(1)
 var reward_level: int = 0
+var nova_ready := false
+var lives_at_wave_start := 0
+var siege_won := false
+var best_score := 0
 var game_over: bool = false
 var game_started: bool = false
 var wave_active: bool = false
@@ -31,6 +35,9 @@ var tower_modifiers: TowerModifiers = GameBalance.get_default_tower_modifiers()
 
 
 func reset(keep_started: bool = true) -> void:
+	nova_ready = false
+	lives_at_wave_start = 0
+	siege_won = false
 	wave = 0
 	lives = GameBalance.STARTING_LIVES
 	gold = GameBalance.STARTING_GOLD
@@ -53,6 +60,8 @@ func reset(keep_started: bool = true) -> void:
 
 
 func start_wave(wave_definition: WaveDefinition) -> void:
+	lives_at_wave_start = lives
+	nova_ready = true
 	wave += 1
 	wave_active = true
 	spawn_cooldown = 0.2
@@ -127,3 +136,38 @@ func can_afford_any_owned_tower() -> bool:
 			return true
 
 	return false
+
+
+func finish_wave() -> bool:
+	wave_active = false
+	nova_ready = false
+	var flawless := lives == lives_at_wave_start
+	if flawless:
+		gold += GameBalance.PERFECT_GOLD
+		score += GameBalance.PERFECT_SCORE
+	siege_won = wave == GameBalance.SIEGE_WAVE
+	return flawless
+
+
+func forecast_wave() -> int:
+	return wave if wave_active or siege_won or game_over else wave + 1
+
+
+func season() -> int:
+	return GameBalance.season_for_wave(forecast_wave())
+
+
+func load_record() -> void:
+	var record := ConfigFile.new()
+	if record.load("user://everfall.cfg") == OK:
+		best_score = int(record.get_value("run", "best", 0))
+
+
+func save_record() -> void:
+	if DisplayServer.get_name() == "headless" or score <= best_score:
+		return
+	best_score = score
+	var record := ConfigFile.new()
+	record.set_value("run", "best", score)
+	if record.save("user://everfall.cfg") != OK:
+		push_warning("Could not save Everfall high score.")

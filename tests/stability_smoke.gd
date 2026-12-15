@@ -175,7 +175,7 @@ func _verify_scaled_enemy_facing(main: Node) -> void:
 	var enemy = main.enemy_scene.instantiate()
 	main.enemy_container.add_child(enemy)
 	enemy.setup(main.level_map.get_enemy_path(), 5, GameBalance.get_enemy_definition(GameBalance.ENEMY_GNOGRE))
-	enemy._process(SIMULATION_STEP)
+	enemy._physics_process(SIMULATION_STEP)
 	if not is_equal_approx(enemy.scale.x, GameBalance.get_enemy_definition(GameBalance.ENEMY_GNOGRE).visual_scale):
 		push_error("Scaled enemy facing changed the enemy visual scale.")
 		quit(1)
@@ -246,18 +246,18 @@ func _verify_sell_tower(main: Node) -> void:
 
 func _run_wave_until_complete(main: Node) -> void:
 	for _step_index in range(MAX_STEPS_PER_WAVE):
-		main._process(SIMULATION_STEP)
+		main._physics_process(SIMULATION_STEP)
 		for tower in main.towers.duplicate():
 			if is_instance_valid(tower):
-				tower._process(SIMULATION_STEP)
+				tower._physics_process(SIMULATION_STEP)
 
 		for enemy in main.enemies.duplicate():
 			if is_instance_valid(enemy):
-				enemy._process(SIMULATION_STEP)
+				enemy._physics_process(SIMULATION_STEP)
 
 		for projectile in main.tower_container.get_children():
 			if projectile is TowerProjectile:
-				projectile._process(SIMULATION_STEP)
+				projectile._physics_process(SIMULATION_STEP)
 
 		if main.active_reward_choices.size() > 0:
 			return
