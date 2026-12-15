@@ -2,6 +2,21 @@
 
 A 3D high-fantasy medieval tower defense game where terrain height, path width, seasons, weather, towers, and enemy variety shape the defense.
 
+![Spring in Everfall, with the road winding from the red gate to the blue keep](docs/screenshots/valley.png)
+
+| Title screen | Autumn defenses |
+| --- | --- |
+| ![Illustrated Everfall title screen and map seed controls](docs/screenshots/menu.png) | ![Five towers guarding the road in autumn mist](docs/screenshots/autumn.png) |
+| **Winter siege** | **The Gkniant** |
+| ![Snow covering the valley during wave eight](docs/screenshots/snow.png) | ![The crowned Gkniant leading raiders past a Frost Spire](docs/screenshots/battle.png) |
+
+<details>
+<summary>Compare with the original prototype on the same seed</summary>
+
+![The original terrain, road and HUD on seed 20260522](docs/screenshots/before.png)
+
+</details>
+
 See `DESIGN.md` for the current design brief, `CHANGELOG.md` for project history, and `REFERENCE.md` for a file/function map.
 
 ## Game

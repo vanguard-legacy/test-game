@@ -541,6 +541,8 @@ PowerShell validation wrapper that resolves Godot, keeps validation logs under `
 
 ## Assets And Metadata
 
+The README gallery uses six captures in `docs/screenshots/`. Its `.gdignore` keeps these documentation images out of Godot's asset imports.
+
 The illustrated menu backdrop is `assets/ui/everfall.png`. Godot owns its `.import` metadata.
 
 ### Authored UI Icons

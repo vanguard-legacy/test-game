@@ -4,7 +4,7 @@ This file summarizes each day of meaningful project work in short, future-facing
 
 ## 2026-12-15
 
-Everfall adds an eight-wave seasonal siege, a Gkniant boss, endless play, high scores, Frost Nova, tower priorities and masteries, and fixed-step combat with chokepoint slows. The new valley uses an indexed terrain mesh, batched scenery, seasonal shaders and weather, an illustrated menu, a compact HUD and synthesized audio, with stricter Godot validation and a full-run smoke test.
+Everfall adds an eight-wave seasonal siege, a Gkniant boss, endless play, high scores, Frost Nova, tower priorities and masteries, and fixed-step combat with chokepoint slows. The update includes a new valley with batched scenery and seasonal shaders, an illustrated menu, a compact HUD, synthesized audio, stricter Godot validation, a full-run smoke test and a README screenshot gallery.
 
 ## 2026-05-23
 
